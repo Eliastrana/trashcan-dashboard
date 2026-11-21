@@ -316,12 +316,12 @@ step_jeopardy() {
   if [ -d "$ADMIN_HOME/deploy/jeopardy" ]; then
     # Code uploaded with rsync over ssh (no GitHub needed): ~/deploy/jeopardy, like Hitster's deploy folder.
     say "using the uploaded code in $ADMIN_HOME/deploy/jeopardy"
-    run rsync -a --safe-links --exclude .git --exclude node_modules --exclude .next --exclude .env "$ADMIN_HOME/deploy/jeopardy/" "$tmp/src/"
+    run rsync -a --safe-links --exclude .git --exclude node_modules --exclude .next --exclude .env --exclude data --exclude uploads "$ADMIN_HOME/deploy/jeopardy/" "$tmp/src/"
   else
     say "fetching Jeopardy ($JEOPARDY_GIT, branch $JEOPARDY_BRANCH)"
     run git clone -q --depth 1 --branch "$JEOPARDY_BRANCH" "$JEOPARDY_GIT" "$tmp/src"
   fi
-  sync_in "$tmp/src" "$d" --exclude .git --exclude node_modules --exclude .next --exclude .env
+  sync_in "$tmp/src" "$d" --exclude .git --exclude node_modules --exclude .next --exclude .env --exclude data --exclude uploads   # data/ and uploads/ are the live saved games: never overwrite
   run mkdir -p "$d/logs"
   restore_state $a || warn "no jeopardy.tar.gz in the backup: the monAI hint button stays off until $d/.env has OPENAI_API_KEY=... (the game itself works without it)"
   lock_dir $a

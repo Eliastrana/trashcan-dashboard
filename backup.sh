@@ -26,6 +26,7 @@ pack() {   # pack <app> <tar flags and paths relative to /opt/apps...>
 [ -d "$APPS/openwebui/data" ] && pack openwebui openwebui/data     # Open WebUI's chats, settings and uploads
 [ -f "$APPS/hitster/web/.env.local" ] && pack hitster hitster/web/.env.local
 [ -d "$APPS/arena/public/music" ] && pack arena-music arena/public/music      # the menu music file, which is not on GitHub
+[ -d "$APPS/jeopardy/data" ] && pack jeopardy-games jeopardy/data jeopardy/uploads   # the saved games and their pictures
 [ -f "$APPS/jeopardy/.env" ] && pack jeopardy jeopardy/.env                        # the OpenAI key for the hint button
 [ -d "$APPS/mcpack/mc-packs" ] && pack mcpack mcpack/mc-packs
 [ -d "$APPS/caddy/data" ]    && pack caddy   caddy/data
