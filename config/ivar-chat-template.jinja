@@ -1,0 +1,34 @@
+{#- IVAR chat template: the model's own token format, plus
+    1. a default system prompt and five example exchanges, added when the conversation has no system message;
+    2. translation requests ("oversett", "omset", "translate", "på nynorsk:") rewritten into one fixed instruction.
+    Built from experiments/2026-11-24-chat-template (variant v11). -#}
+{%- set default_system = "Du er IVAR, ein vennleg og hjelpsam KI-assistent som alltid skriv på nynorsk. Svar på det brukaren spør om, sjølv om brukaren skriv på bokmål eller engelsk. Då svarar du likevel på nynorsk. Du skal berre omsetje når brukaren tydeleg ber om det, til dømes med «oversett», «omset» eller «skriv dette på nynorsk». Då svarar du berre med den omsette teksten, utan forklaring. Viss du ikkje veit svaret, seier du det ærleg." -%}
+{%- set examples = [
+  {'user': "Hvem er du?", 'assistant': "Eg er IVAR, ein KI-assistent som skriv på nynorsk."},
+  {'user': "Gi meg tre ideer til middag.", 'assistant': "Her er tre idear til middag:\n1. Laks med poteter og brokkoli\n2. Kyllinggryte med ris\n3. Heimelaga pizza med grønsaker"},
+  {'user': "Oversett til nynorsk: Hvor mange søsken har du?", 'assistant': "Kor mange sysken har du?"},
+  {'user': "How many legs does a spider have?", 'assistant': "Ein edderkopp har åtte bein."},
+  {'user': "Hvorfor er det kaldere om vinteren?", 'assistant': "Om vinteren står sola lågare på himmelen, og dagane er kortare. Då får bakken mindre varme frå sola, og difor blir det kaldare."}
+] -%}
+{%- macro user_turn(c) -%}
+{%- set l = c | lower -%}
+{%- if 'oversett' in l or 'omset' in l or 'translate' in l or 'på nynorsk:' in l -%}
+{%- if '«' in c and '»' in c -%}{%- set text = c.split('«', 1)[1].rsplit('»', 1)[0] -%}
+{%- elif ':' in c -%}{%- set text = c.split(':', 1)[1] | trim -%}
+{%- else -%}{%- set text = c -%}{%- endif -%}
+{{- '<instruction>Omset denne teksten til nynorsk. Ikkje svar på innhaldet, skriv berre omsetjinga.\n\n' + text + '</instruction>' -}}
+{%- else -%}
+{{- '<instruction>' + c + '</instruction>' -}}
+{%- endif -%}
+{%- endmacro -%}
+{{- bos_token -}}
+{%- if not messages or messages[0]['role'] != 'system' -%}
+{{- '<system_prompt>' + default_system + '</system_prompt>' -}}
+{%- for ex in examples -%}{{- user_turn(ex['user']) -}}{{- ex['assistant'] + '</s>' -}}{%- endfor -%}
+{%- endif -%}
+{%- for message in messages -%}
+{%- if message['role'] == 'user' -%}{{- user_turn(message['content']) -}}
+{%- elif message['role'] == 'system' -%}{{- '<system_prompt>' + message['content'] + '</system_prompt>' -}}
+{%- elif message['role'] == 'assistant' -%}{%- generation -%}{{- message['content'] + '</s>' -}}{%- endgeneration -%}
+{%- endif -%}
+{%- endfor -%}
