@@ -1,11 +1,12 @@
 """
 title: IVAR
 author: trashcan
-description: Renders the IVAR chat template (config/ivar-chat-template.jinja) and sends the finished prompt raw to Ollama.
+description: Renders the model's own chat template (config/ivar-chat-template.jinja), adds a default system prompt, and sends the prompt raw to Ollama.
 version: 1.0
 """
 
 import json
+import re
 
 import aiohttp
 from jinja2 import Environment, nodes
@@ -33,11 +34,14 @@ class _GenerationTag(Extension):
 class Pipe:
     class Valves(BaseModel):
         OLLAMA_URL: str = "http://127.0.0.1:11434"
-        OLLAMA_MODEL: str = "ivar-raw"
-        TEMPERATURE: float = 0.5
+        OLLAMA_MODEL: str = "ivar-grpo"
+        TEMPERATURE: float = 0.2
         TOP_P: float = 0.9
         NUM_CTX: int = 8192
-        NUM_PREDICT: int = 400
+        NUM_PREDICT: int = 300
+        REPEAT_PENALTY: float = 1.2
+        REPEAT_LAST_N: int = 256
+        SYSTEM_PROMPT: str = "Nynorsk."
 
     def __init__(self):
         self.valves = self.Valves()
@@ -50,6 +54,8 @@ class Pipe:
             if isinstance(c, list):  # multimodal parts: keep only the text
                 c = "".join(p.get("text", "") for p in c if isinstance(p, dict))
             clean.append({"role": m.get("role"), "content": c})
+        if self.valves.SYSTEM_PROMPT and (not clean or clean[0]["role"] != "system"):
+            clean.insert(0, {"role": "system", "content": self.valves.SYSTEM_PROMPT})
         return self._template.render(messages=clean, bos_token="<s>")
 
     async def pipe(self, body: dict):
@@ -64,11 +70,13 @@ class Pipe:
                 "top_p": v.TOP_P,
                 "num_ctx": v.NUM_CTX,
                 "num_predict": v.NUM_PREDICT,
-                "stop": ["</s>", "</instruction>"],
+                "repeat_penalty": v.REPEAT_PENALTY,
+                "repeat_last_n": v.REPEAT_LAST_N,
+                "stop": ["</s>", "</instruction>", "<instruction>", "<system_prompt>"],
             },
         }
 
-        async def stream():
+        async def raw():
             timeout = aiohttp.ClientTimeout(total=600)
             async with aiohttp.ClientSession(timeout=timeout) as s:
                 async with s.post(f"{v.OLLAMA_URL}/api/generate", json=payload) as r:
@@ -83,6 +91,25 @@ class Pipe:
                             yield d["response"]
                         if d.get("done"):
                             break
+
+        async def stream():
+            # Hold text back one sentence at a time; stop as soon as a sentence repeats.
+            seen, buf = set(), ""
+            async for piece in raw():
+                buf += piece
+                while True:
+                    m = re.search(r"[.!?]+(\s+|$)|\n", buf)
+                    if not m or m.end() == len(buf) and not buf.endswith((" ", "\n")):
+                        break
+                    sent, buf = buf[: m.end()], buf[m.end():]
+                    key = re.sub(r"\W+", " ", sent).strip().lower()
+                    if len(key) > 12 and key in seen:
+                        return
+                    seen.add(key)
+                    yield sent
+            key = re.sub(r"\W+", " ", buf).strip().lower()
+            if buf and not (len(key) > 12 and key in seen):
+                yield buf
 
         if body.get("stream", True):
             return stream()

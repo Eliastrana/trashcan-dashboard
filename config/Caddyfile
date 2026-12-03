@@ -81,6 +81,14 @@ llm.eliastrana.no {
 		}
 	}
 
+	# Open WebUI loads /static/loader.js on every page. Ours translates the few English strings hard-coded in
+	# the frontend: "How can I help you today?" in the message box and "Suggested" above the suggestions.
+	handle /static/loader.js {
+		header Content-Type "application/javascript; charset=utf-8"
+		header Cache-Control "no-cache"
+		respond `(function(){var s=document.createElement("style");s.textContent='.tiptap p[data-placeholder="How can I help you today?"]::before{content:"Kva kan eg hjelpe deg med?" !important}';document.head.appendChild(s);var X={"Suggested":"Framlegg"},q=0;function run(){q=0;var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){var v=X[n.nodeValue.trim()];if(v)n.nodeValue=n.nodeValue.replace(n.nodeValue.trim(),v)}}function fix(){if(!q)q=setTimeout(run,30)}new MutationObserver(fix).observe(document.documentElement,{subtree:true,childList:true,characterData:true});fix()})();` 200
+	}
+
 	# The chat page is open to everyone, no password. The login gate only decides WHO the visitor is to Open WebUI:
 	# a valid login cookie (log in at /login) = admin, anyone else = the shared non-admin "guest".
 	handle {
